@@ -1,0 +1,41 @@
+import numpy as np
+
+rng = np.random.default_rng(11)
+job_cpu = np.array([5, 3, 8, 6, 4, 7, 2, 5, 9, 3], dtype=float)
+capacity = np.array([18, 20, 22], dtype=float)
+particles, jobs, servers = 40, len(job_cpu), len(capacity)
+
+# Each job has one score per server; the highest score chooses its server.
+position = rng.normal(size=(particles, jobs, servers))
+velocity = rng.normal(scale=0.1, size=position.shape)
+
+def cost(scores):
+    assignment = scores.argmax(axis=2)
+    loads = np.stack([
+        ((assignment == s) * job_cpu).sum(axis=1)
+        for s in range(servers)
+    ], axis=1)
+    overload = np.maximum(loads - capacity, 0)
+    return ((loads / capacity) ** 2).sum(axis=1) + 1000 * (overload ** 2).sum(axis=1)
+
+personal = position.copy()
+personal_cost = cost(position)
+best = personal[personal_cost.argmin()].copy()
+
+for _ in range(180):
+    velocity = (
+        0.72 * velocity
+        + 1.45 * rng.random(position.shape) * (personal - position)
+        + 1.45 * rng.random(position.shape) * (best - position)
+    )
+    position += velocity
+    current_cost = cost(position)
+    improved = current_cost < personal_cost
+    personal[improved] = position[improved]
+    personal_cost[improved] = current_cost[improved]
+    best = personal[personal_cost.argmin()].copy()
+
+assignment = best.argmax(axis=1)
+for j, server in enumerate(assignment):
+    print(f"Job {j + 1}: {job_cpu[j]:g} CPU units -> Server {server + 1}")
+print("Best objective:", personal_cost.min())

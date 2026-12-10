@@ -1,0 +1,93 @@
+import math
+import random
+
+random.seed(41)
+
+# One gene is a fixed-length prefix expression.
+functions = {"+": 2, "-": 2, "*": 2, "/": 2, "sin": 1, "cos": 1}
+terminals = ["x", "0", "15", "30", "45", "60", "75", "90"]
+head_length = 8
+tail_length = head_length + 1
+gene_length = head_length + tail_length
+sun_elevations = [20, 35, 50, 65, 75]
+
+def new_gene():
+    head = [random.choice(list(functions) + terminals) for _ in range(head_length)]
+    tail = [random.choice(terminals) for _ in range(tail_length)]
+    return head + tail
+
+def express(gene):
+    expression, needed = [], 1
+    for symbol in gene:
+        if needed == 0:
+            break
+        expression.append(symbol)
+        needed += functions.get(symbol, 0) - 1
+    return expression
+
+def evaluate_expression(expression, x):
+    index = 0
+
+    def parse():
+        nonlocal index
+        symbol = expression[index]
+        index += 1
+
+        if symbol == "x":
+            return x
+        if symbol in terminals:
+            return float(symbol)
+        if symbol == "sin":
+            return 90 * math.sin(math.radians(parse()))
+        if symbol == "cos":
+            return 90 * math.cos(math.radians(parse()))
+
+        left, right = parse(), parse()
+        if symbol == "+":
+            value = left + right
+        elif symbol == "-":
+            value = left - right
+        elif symbol == "*":
+            value = left * right / 90
+        else:
+            value = left if abs(right) < 1e-9 else left / right * 90
+        return max(-100000, min(100000, value))
+
+    return parse()
+
+def fitness(gene):
+    expression = express(gene)
+    scores = []
+    for elevation in sun_elevations:
+        tilt = max(0, min(90, evaluate_expression(expression, elevation)))
+        scores.append(math.sin(math.radians(tilt + elevation)))
+    return sum(scores) / len(scores)
+
+population = [new_gene() for _ in range(60)]
+
+for _ in range(100):
+    ranked = sorted(population, key=fitness, reverse=True)
+    next_population = [g[:] for g in ranked[:2]]
+
+    while len(next_population) < len(population):
+        parents = random.choices(ranked[:20], k=2)
+        cut = random.randrange(1, gene_length)
+        child = parents[0][:cut] + parents[1][cut:]
+
+        for i in range(gene_length):
+            if random.random() < 0.06:
+                choices = list(functions) + terminals if i < head_length else terminals
+                child[i] = random.choice(choices)
+
+        next_population.append(child)
+
+    population = next_population
+
+best = max(population, key=fitness)
+expression = express(best)
+print("Best average sunlight score:", round(fitness(best), 4))
+print("Evolved prefix expression:", expression)
+
+for elevation in sun_elevations:
+    tilt = max(0, min(90, evaluate_expression(expression, elevation)))
+    print(f"Sun elevation {elevation}° -> panel tilt {tilt:.1f}°")

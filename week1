@@ -1,0 +1,56 @@
+import random
+
+random.seed(7)
+start, goal = (0, 0), (7, 7)
+moves = [(1, 0), (-1, 0), (0, 1), (0, -1)]
+walls = {(3, y) for y in range(6)}
+population = [[random.randrange(4) for _ in range(22)] for _ in range(60)]
+
+def evaluate(chromosome):
+    x, y = start
+    path = [(x, y)]
+    collisions = 0
+
+    for gene in chromosome:
+        dx, dy = moves[gene]
+        next_pos = (x + dx, y + dy)
+        if not (0 <= next_pos[0] < 8 and 0 <= next_pos[1] < 8) or next_pos in walls:
+            collisions += 1
+            continue
+        x, y = next_pos
+        path.append((x, y))
+        if (x, y) == goal:
+            break
+
+    distance = abs(goal[0] - x) + abs(goal[1] - y)
+    score = 100 - len(path) - collisions if (x, y) == goal else -5 * distance - collisions
+    return score, path
+
+for _ in range(150):
+    ranked = sorted(population, key=lambda c: evaluate(c)[0], reverse=True)
+    next_population = [c[:] for c in ranked[:3]]
+
+    while len(next_population) < len(population):
+        p1, p2 = random.choices(ranked[:20], k=2)
+        cut = random.randrange(1, len(p1))
+        child = p1[:cut] + p2[cut:]
+        for i in range(len(child)):
+            if random.random() < 0.06:
+                child[i] = random.randrange(4)
+        next_population.append(child)
+
+    population = next_population
+
+best = max(population, key=lambda c: evaluate(c)[0])
+score, path = evaluate(best)
+print("Fitness:", score)
+print("Path:", path)
+
+for y in range(8):
+    print(" ".join(
+        "S" if (x, y) == start else
+        "G" if (x, y) == goal else
+        "#" if (x, y) in walls else
+        "*" if (x, y) in path else "."
+        for x in range(8)
+    ))

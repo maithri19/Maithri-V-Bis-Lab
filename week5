@@ -1,0 +1,42 @@
+import numpy as np
+
+rng = np.random.default_rng(31)
+data = np.vstack([
+    rng.normal(center, 0.8, size=(40, 2))
+    for center in [(-4, -3), (0.5, 4.5), (5, -1)]
+])
+
+k, wolf_count, iterations = 3, 30, 140
+low, high = data.min(axis=0), data.max(axis=0)
+wolves = rng.uniform(low, high, size=(wolf_count, k, 2))
+
+def objective(centers):
+    distances = ((data[:, None, :] - centers[None, :, :]) ** 2).sum(axis=2)
+    return distances.min(axis=1).sum()
+
+best_centers = wolves[0].copy()
+best_score = objective(best_centers)
+
+for iteration in range(iterations):
+    scores = np.array([objective(w) for w in wolves])
+    order = np.argsort(scores)
+    alpha, beta, delta = wolves[order[:3]]
+
+    if scores[order[0]] < best_score:
+        best_centers = alpha.copy()
+        best_score = scores[order[0]]
+
+    a = 2 - 2 * iteration / iterations
+    candidates = []
+
+    for leader in (alpha, beta, delta):
+        A = 2 * a * rng.random(wolves.shape) - a
+        C = 2 * rng.random(wolves.shape)
+        candidates.append(leader - A * np.abs(C * leader - wolves))
+
+    wolves = np.clip(sum(candidates) / 3, low, high)
+
+labels = ((data[:, None] - best_centers[None, :]) ** 2).sum(axis=2).argmin(axis=1)
+print("Cluster centers:")
+for i, center in enumerate(best_centers):
+    print(i + 1, center, "members:", (labels == i).sum())

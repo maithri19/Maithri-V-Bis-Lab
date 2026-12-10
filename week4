@@ -1,0 +1,60 @@
+import math
+import numpy as np
+from PIL import Image
+
+input_file = "input.jpg"       # Change this to your uploaded image filename
+output_file = "enhanced.png"
+rng = np.random.default_rng(23)
+
+image = np.asarray(Image.open(input_file).convert("RGB"), dtype=float) / 255
+original_luma = image @ np.array([0.2126, 0.7152, 0.0722])
+bounds = np.array([[0.55, 2.4], [-0.22, 0.22], [0.55, 1.8]])
+
+def enhance(params):
+    contrast, brightness, gamma = params
+    result = np.clip((image - 0.5) * contrast + 0.5 + brightness, 0, 1)
+    return result ** gamma
+
+def quality(params):
+    result = enhance(params)
+    luma = result @ np.array([0.2126, 0.7152, 0.0722])
+    clipped = np.mean((result <= 0.002) | (result >= 0.998))
+    return luma.std() - 0.50 * clipped - 0.20 * abs(luma.mean() - original_luma.mean())
+
+nests = rng.uniform(bounds[:, 0], bounds[:, 1], size=(18, 3))
+scores = np.array([quality(nest) for nest in nests])
+beta = 1.5
+sigma = (
+    math.gamma(1 + beta) * math.sin(math.pi * beta / 2)
+    / (math.gamma((1 + beta) / 2) * beta * 2 ** ((beta - 1) / 2))
+) ** (1 / beta)
+best, best_score = nests[scores.argmax()].copy(), scores.max()
+
+for _ in range(70):
+    current_best = nests[scores.argmax()].copy()
+
+    for _proposal in range(len(nests)):
+        i = rng.integers(len(nests))
+        levy = (rng.normal(0, sigma, 3)
+                / (np.abs(rng.normal(size=3)) ** (1 / beta) + 1e-12))
+        candidate = np.clip(
+            nests[i] + 0.04 * levy * (nests[i] - current_best),
+            bounds[:, 0], bounds[:, 1]
+        )
+        j = rng.integers(len(nests))
+        candidate_score = quality(candidate)
+        if candidate_score > scores[j]:
+            nests[j], scores[j] = candidate, candidate_score
+
+    worst = np.argsort(scores)[:4]
+    nests[worst] = rng.uniform(bounds[:, 0], bounds[:, 1], size=(4, 3))
+    scores[worst] = [quality(x) for x in nests[worst]]
+
+    if scores.max() > best_score:
+        best = nests[scores.argmax()].copy()
+        best_score = scores.max()
+
+output = (enhance(best) * 255).round().astype(np.uint8)
+Image.fromarray(output).save(output_file)
+print("Saved:", output_file)
+print("Contrast, brightness, gamma:", best)

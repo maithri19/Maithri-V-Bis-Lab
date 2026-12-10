@@ -1,0 +1,34 @@
+import numpy as np
+
+rng = np.random.default_rng(37)
+road_length, density, vmax = 80, 0.25, 5
+car_count = int(road_length * density)
+
+positions = np.sort(rng.choice(road_length, car_count, replace=False))
+speeds = rng.integers(0, vmax + 1, size=car_count)
+
+def show_road():
+    road = ["."] * road_length
+    for position, speed in zip(positions, speeds):
+        road[position] = str(speed)
+    print("".join(road))
+
+print("Initial road:")
+show_road()
+
+for _ in range(50):
+    # Every car reads the old state; all cars update together.
+    gaps = (np.roll(positions, -1) - positions - 1) % road_length
+    new_speeds = np.minimum(speeds + 1, vmax)
+    new_speeds = np.minimum(new_speeds, gaps)
+
+    slow = (rng.random(car_count) < 0.2) & (new_speeds > 0)
+    new_speeds[slow] -= 1
+
+    new_positions = (positions + new_speeds) % road_length
+    order = np.argsort(new_positions)
+    positions, speeds = new_positions[order], new_speeds[order]
+
+print("Final road:")
+show_road()
+print("Mean speed:", round(speeds.mean(), 2), "cells per step")
